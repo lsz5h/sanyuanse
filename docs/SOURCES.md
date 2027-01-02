@@ -76,7 +76,7 @@
 ## 5. 本项目自身
 
 - 公开仓库：<https://github.com/lsz5h/sanyuanse>。本项目新增/修改代码按 GPL-3.0 发布；上游许可见各节。仓库不包含第三方 Web bundle、APK、签名密钥或任何用户数据；需要本地准备 web 资源才能产出完整功能 APK。
-- 当前源码快照版本：`v0.15.0-beta.1`；公开仓库：<https://github.com/lsz5h/sanyuanse>。桌面启动图标与启动页使用原创纯三色设计；应用内部恢复显示上游 Bika/JMComic3/Pixiv Viewer 图标以标识各来源，仅用于互通识别，不代表官方或获得背书。
+- 当前源码快照版本：`v0.15.1-beta.1`；公开仓库：<https://github.com/lsz5h/sanyuanse>。桌面启动图标与启动页使用原创纯三色设计；应用内部恢复显示上游 Bika/JMComic3/Pixiv Viewer 图标以标识各来源，仅用于互通识别，不代表官方或获得背书。
 - 许可：Sanyuanse 作者对 BIKA 的新增/修改代码按 **GPL-3.0** 发布，详见 [LICENSE](../LICENSE) 与 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。
 - 目前仓库**不包含**第三方 Web bundle、APK、签名密钥、账号 token 或任何用户数据。关于哪些内容不能随手转发，见 [README](../README.md) 和 [docs/BUILDING.md](BUILDING.md)。
 

@@ -49,6 +49,10 @@ data class JmAlbumDetail(
     val tags: List<String>,
     val description: String,
     val totalPhotos: Int,
+    val seriesId: String? = null,
+    val chapters: List<NativeChapter> = emptyList(),
+    /** Cover built from the API host that just served this album response. */
+    val coverUrl: String? = null,
 )
 
 data class JmPage(val page: Int, val url: String)
@@ -75,6 +79,13 @@ data class PixivDetail(
     val pageOriginalUrls: List<String> = emptyList(),
     /** Per-page smaller images used while/if the default master1200 image is slow. */
     val pageFallbackUrls: List<String> = emptyList(),
+    val seriesId: String? = null,
+    val seriesTitle: String? = null,
+)
+
+data class PixivChapter(
+    val chapter: NativeChapter,
+    val detail: PixivDetail,
 )
 
 private val searchJson = Json {
@@ -133,7 +144,7 @@ internal class JmSearchClient(
                 val result = searchOnHost(host, query, page)
                 JmRouteHealth.recordSuccess(host, elapsedMsSince(started))
                 return@withContext try {
-                    attachCovers(result)
+                    attachCovers(result, host)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -194,10 +205,34 @@ internal class JmSearchClient(
     }
 
     suspend fun album(id: String): JmAlbumDetail = withContext(Dispatchers.IO) {
-        val data = requestWithFallback("album", mapOf("id" to id))
+        var albumHost: String? = null
+        val data = requestWithFallback("album", mapOf("id" to id)) { host -> albumHost = host }
+        val detailId = data["id"].asText() ?: id
         val title = data["name"].asText()?.takeIf { it.isNotBlank() } ?: "未命名作品"
+        val chapters = (data["series"] as? JsonArray).orEmpty().mapIndexedNotNull { index, element ->
+            val obj = element as? JsonObject ?: return@mapIndexedNotNull null
+            val chapterId = obj["id"].asText()?.takeIf { it.isNotBlank() } ?: return@mapIndexedNotNull null
+            val order = obj["sort"].asText()?.toIntOrNull()?.takeIf { it > 0 } ?: (index + 1)
+            val name = obj["name"].asText().orEmpty().trim()
+            NativeChapter(
+                id = chapterId,
+                order = order,
+                title = name.ifBlank { "第 $order 话" },
+            )
+        }.sortedBy { it.order }
+        // The historical cover URL may point at an image CDN that has since
+        // gone away. The album response just succeeded on albumHost, and the
+        // JM API hosts also serve /media/albums, so rebuild the cover there.
+        val coverUrl = albumHost?.let { rawHost ->
+            val host = if (rawHost.startsWith("http")) {
+                rawHost.trimEnd('/')
+            } else {
+                "https://${rawHost.trimEnd('/')}"
+            }
+            "$host/media/albums/${detailId}_3x4.jpg"
+        }
         JmAlbumDetail(
-            id = data["id"].asText() ?: id,
+            id = detailId,
             title = title,
             authors = (data["author"] as? JsonArray)
                 ?.mapNotNull { it.asText()?.trim()?.takeIf(String::isNotEmpty) }
@@ -208,25 +243,21 @@ internal class JmSearchClient(
                 .orEmpty(),
             description = data["description"].asText()?.trim().orEmpty(),
             totalPhotos = data["total_photos"].asText()?.toIntOrNull() ?: 0,
+            seriesId = data["series_id"].asText()?.takeIf { it.isNotBlank() } ?: id,
+            chapters = chapters,
+            coverUrl = coverUrl,
         )
     }
 
     /** Native detail lookup that also resolves a cover for a work-code search card. */
     suspend fun codeItem(id: String): UnifiedSearchItem = withContext(Dispatchers.IO) {
         val detail = album(id)
-        val coverHost = try {
-            loadCoverHosts().firstOrNull() ?: FALLBACK_HOSTS.firstOrNull()
-        } catch (_: Exception) {
-            FALLBACK_HOSTS.firstOrNull()
-        }
         UnifiedSearchItem(
             source = UnifiedSource.JM,
             id = detail.id,
             title = detail.title,
             author = detail.authors.joinToString(" / ").ifBlank { "未知作者" },
-            coverUrl = coverHost?.let { host ->
-                "${host.trimEnd('/')}/media/albums/${detail.id}_3x4.jpg"
-            },
+            coverUrl = detail.coverUrl,
             tags = detail.tags,
             description = detail.description,
             mediaKind = "漫画",
@@ -254,6 +285,13 @@ internal class JmSearchClient(
         )
     }
 
+    /** Warms the JM image mirror table without blocking detail rendering. */
+    suspend fun warmImageHosts() {
+        withContext(Dispatchers.IO) {
+            runCatching { loadCoverHosts() }
+        }
+    }
+
     fun lastPageHost(id: String): String? = pagesHostByAlbum[id]
 
     /**
@@ -262,7 +300,7 @@ internal class JmSearchClient(
      * the user pick an image shunt. We resolve the current hosts from the app
      * settings endpoint and probe an actual cover before assigning URLs.
      */
-    private fun attachCovers(page: JmSearchPage): JmSearchPage {
+    private fun attachCovers(page: JmSearchPage, apiHost: String? = null): JmSearchPage {
         if (page.items.isEmpty()) return page
         val hosts = loadCoverHosts()
         if (hosts.isEmpty()) return page
@@ -278,9 +316,17 @@ internal class JmSearchClient(
                     sharedCoverHost = selected
                     sharedCoverHostAt = now
                 }
+                JmImageHosts.rememberBaseUrl(selected)
             }
         }
-        val host = selected ?: hosts.firstOrNull() ?: return page
+        val fallbackHost = apiHost?.let { rawHost ->
+            if (rawHost.startsWith("http://") || rawHost.startsWith("https://")) {
+                rawHost.trimEnd('/')
+            } else {
+                "https://${rawHost.trimEnd('/')}"
+            }
+        }
+        val host = selected ?: fallbackHost ?: hosts.firstOrNull() ?: return page
         Log.d("SanyuanseJmCover", "hosts=${hosts.size} selected=$host items=${page.items.size}")
         return page.copy(
             items = page.items.map { item ->
@@ -336,6 +382,7 @@ internal class JmSearchClient(
         if (hosts.isEmpty()) return cached
         val result = hosts.toList()
         Log.d("SanyuanseJmCover", "resolved hosts=$result")
+        JmImageHosts.update(result)
         synchronized(JmSearchClient::class.java) {
             sharedCoverHosts = result
             sharedCoverHostsAt = now
@@ -399,11 +446,12 @@ internal class JmSearchClient(
 
     /** JM's home "random recommend" list, used by the native home feed. */
     suspend fun randomRecommend(): List<UnifiedSearchItem> = withContext(Dispatchers.IO) {
-        val data = requestArrayWithFallback("random_recommend", emptyMap())
+        var apiHost: String? = null
+        val data = requestArrayWithFallback("random_recommend", emptyMap()) { host -> apiHost = host }
         val items = data.mapNotNull { (it as? JsonObject)?.let(::itemFromJson) }
         if (items.isEmpty()) return@withContext items
         try {
-            attachCovers(JmSearchPage(items = items, total = items.size)).items
+            attachCovers(JmSearchPage(items = items, total = items.size), apiHost).items
         } catch (_: Exception) {
             items
         }
@@ -443,6 +491,7 @@ internal class JmSearchClient(
         categorySlug: String = "",
         page: Int = 1,
     ): List<UnifiedSearchItem> = withContext(Dispatchers.IO) {
+        var apiHost: String? = null
         val data = requestWithFallback(
             "categories/filter",
             mapOf(
@@ -450,13 +499,13 @@ internal class JmSearchClient(
                 "o" to sort,
                 "c" to categorySlug,
             ),
-        )
+        ) { host -> apiHost = host }
         val items = (data["content"] as? JsonArray).orEmpty().mapNotNull { element ->
             (element as? JsonObject)?.let(::itemFromJson)
         }
         if (items.isEmpty()) return@withContext items
         try {
-            attachCovers(JmSearchPage(items = items, total = items.size)).items
+            attachCovers(JmSearchPage(items = items, total = items.size), apiHost).items
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -804,6 +853,10 @@ internal class PixivSearchClient(
             throw IOException("Pixiv 节点限流/出错：$message")
         }
         val obj = root["illust"] as? JsonObject ?: throw IOException("Pixiv 详情返回格式异常")
+        return parsePixivDetail(obj, id)
+    }
+
+    private fun parsePixivDetail(obj: JsonObject, fallbackId: String): PixivDetail {
         val urls = obj["image_urls"] as? JsonObject
         val cover = proxyPixivUrl(
             urls?.get("large").asText() ?: urls?.get("medium").asText() ?: urls?.get("square_medium").asText()
@@ -855,8 +908,9 @@ internal class PixivSearchClient(
             .replace("&lt;", "<")
             .replace("&gt;", ">")
             .trim()
+        val series = obj["series"] as? JsonObject
         return PixivDetail(
-            id = obj["id"].asText() ?: id,
+            id = obj["id"].asText() ?: fallbackId,
             title = obj["title"].asText()?.takeIf { it.isNotBlank() } ?: "无题",
             author = author,
             description = description,
@@ -867,6 +921,8 @@ internal class PixivSearchClient(
             pageUrls = pageUrls,
             pageOriginalUrls = pageOriginalUrls,
             pageFallbackUrls = pageFallbackUrls,
+            seriesId = series?.get("id").asText()?.takeIf { it.isNotBlank() },
+            seriesTitle = series?.get("title").asText()?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -874,6 +930,87 @@ internal class PixivSearchClient(
         return raw?.takeIf { it.isNotBlank() }
             ?.replace("i.pximg.net", "i.pixiv.re")
             ?.replace("/-/", "/")
+    }
+
+    /**
+     * Resolves every work in a Pixiv manga series. HibiAPI returns pages newest
+     * first; chapters are exposed to the app in chronological order.
+     */
+    suspend fun illustSeries(seriesId: String): List<PixivChapter> = withContext(Dispatchers.IO) {
+        var lastError: Exception? = null
+        for (base in orderedBases()) {
+            val started = System.nanoTime()
+            try {
+                val collected = mutableListOf<Pair<PixivDetail, String>>()
+                var page = 1
+                while (page <= 50) {
+                    val (items, hasMore) = illustSeriesOnBase(base, seriesId, page)
+                    if (items.isEmpty()) break
+                    collected += items
+                    if (!hasMore) break
+                    page += 1
+                }
+                if (collected.isEmpty()) throw IOException("Pixiv 系列没有章节")
+                val sorted = collected
+                    .distinctBy { it.first.id }
+                    .sortedWith(
+                        compareBy({ it.second }, { it.first.id.toLongOrNull() ?: 0L }),
+                    )
+                PixivRouteHealth.recordSuccess(base, elapsedMsSince(started))
+                return@withContext sorted.mapIndexed { index, pair ->
+                    val detail = pair.first
+                    PixivChapter(
+                        chapter = NativeChapter(
+                            id = detail.id,
+                            order = index + 1,
+                            title = detail.title.ifBlank { "第 ${index + 1} 话" },
+                            pageCount = detail.pageCount,
+                        ),
+                        detail = detail,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                PixivRouteHealth.recordFailure(base, cooldownMs = PixivRouteHealth.cooldownFor(e))
+                lastError = e
+            }
+        }
+        throw lastError ?: IOException("Pixiv 系列服务暂时不可用")
+    }
+
+    private fun illustSeriesOnBase(
+        base: String,
+        seriesId: String,
+        page: Int,
+    ): Pair<List<Pair<PixivDetail, String>>, Boolean> {
+        val url = "${base.trimEnd('/')}/illust_series?id=${URLEncoder.encode(seriesId, "UTF-8")}&page=$page"
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", MOBILE_UA)
+            .header("Accept", "application/json")
+            .get()
+            .build()
+        val raw = http.newCall(request).execute().use { response ->
+            val body = response.body.string()
+            if (!response.isSuccessful) {
+                val detail = rawError(body)
+                throw IOException("Pixiv HTTP ${response.code}${detail?.let { ": $it" } ?: ""}")
+            }
+            body
+        }
+        val root = searchJson.parseToJsonElement(raw).jsonObject
+        root["error"]?.let { error ->
+            val message = (error as? JsonObject)?.get("message").asText() ?: error.asText() ?: "unknown"
+            throw IOException("Pixiv 系列节点限流/出错：$message")
+        }
+        val items = (root["illusts"] as? JsonArray).orEmpty().mapNotNull { element ->
+            val obj = element as? JsonObject ?: return@mapNotNull null
+            val id = obj["id"].asText()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            parsePixivDetail(obj, id) to obj["create_date"].asText().orEmpty()
+        }
+        val hasMore = !root["next_url"].asText().isNullOrBlank()
+        return items to hasMore
     }
 
     private fun searchOnBase(base: String, query: String, page: Int = 1): PixivSearchPage {

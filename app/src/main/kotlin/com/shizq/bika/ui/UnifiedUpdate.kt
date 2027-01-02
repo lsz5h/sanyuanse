@@ -51,7 +51,7 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /** User-visible Sanyuanse version; the upstream versionName stays 1.11.28 for package compatibility. */
-const val SANYUANSE_VERSION = "v0.15.0-beta.1"
+const val SANYUANSE_VERSION = "v0.15.1-beta.1"
 
 const val SANYUANSE_GITHUB_RELEASES_URL = "https://github.com/lsz5h/sanyuanse/releases"
 

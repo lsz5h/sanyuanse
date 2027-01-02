@@ -212,10 +212,12 @@ private fun HistoryRow(
                     modifier = Modifier.size(44.dp),
                 )
                 if (!entry.coverUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = entry.coverUrl,
+                    ThumbnailFallbackImage(
+                        primaryUrl = entry.coverUrl,
+                        fallbackUrl = JmImageHosts.coverFallbackUrl(entry.coverUrl),
                         contentDescription = entry.title,
                         contentScale = ContentScale.Crop,
+                        fallbackContentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

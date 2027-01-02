@@ -439,12 +439,14 @@ private fun HomeHeroCarousel(
                 .background(MaterialTheme.colorScheme.surfaceContainer)
                 .clickable { onOpenResult(item) },
         ) {
-            if (!item.coverUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = item.coverUrl,
+            item.coverUrl?.takeIf { it.isNotBlank() }?.let { cover ->
+                ThumbnailFallbackImage(
+                    primaryUrl = cover,
+                    fallbackUrl = JmImageHosts.coverFallbackUrl(cover),
                     contentDescription = item.title,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
+                    fallbackContentScale = ContentScale.Crop,
                 )
             }
             Box(
@@ -525,12 +527,14 @@ private fun HomePosterCard(item: UnifiedSearchItem, onClick: () -> Unit) {
                 .clip(RoundedCornerShape(4.dp))
                 .background(accent.copy(alpha = 0.12f)),
         ) {
-            if (!item.coverUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = item.coverUrl,
+            item.coverUrl?.takeIf { it.isNotBlank() }?.let { cover ->
+                ThumbnailFallbackImage(
+                    primaryUrl = cover,
+                    fallbackUrl = JmImageHosts.coverFallbackUrl(cover),
                     contentDescription = item.title,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
+                    fallbackContentScale = ContentScale.Crop,
                 )
             }
         }
@@ -621,10 +625,12 @@ private fun HomeContinueCard(
             ) {
                 val cover = entry.coverUrl
                 if (!cover.isNullOrBlank()) {
-                    AsyncImage(
-                        model = cover,
+                    ThumbnailFallbackImage(
+                        primaryUrl = cover,
+                        fallbackUrl = JmImageHosts.coverFallbackUrl(cover),
                         contentDescription = entry.title,
                         contentScale = ContentScale.Crop,
+                        fallbackContentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -679,10 +685,12 @@ private fun HomeUpdateCard(
             ) {
                 val cover = entry.coverUrl
                 if (!cover.isNullOrBlank()) {
-                    AsyncImage(
-                        model = cover,
+                    ThumbnailFallbackImage(
+                        primaryUrl = cover,
+                        fallbackUrl = JmImageHosts.coverFallbackUrl(cover),
                         contentDescription = entry.title,
                         contentScale = ContentScale.Crop,
+                        fallbackContentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

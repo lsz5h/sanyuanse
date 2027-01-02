@@ -195,6 +195,7 @@ internal fun LocalCover(
     ) {
         ThumbnailFallbackImage(
             primaryUrl = url,
+            fallbackUrl = JmImageHosts.coverFallbackUrl(url),
             contentDescription = contentDescription,
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop,

@@ -594,13 +594,14 @@ object UnifiedRouting {
         progressKey: String? = null,
         chapterOrder: Int? = null,
         chapterTitle: String? = null,
+        chapterProgress: Boolean = false,
     ) {
         val current = watchHistory()
         val existing = current.firstOrNull { it.source == item.source && it.id == item.id }
         val effectiveProgressKey = progressKey ?: existing?.progressKey
         val keepExistingProgress = existing != null &&
             (progressKey == null || existing.progressKey == progressKey)
-        val chapterProgressKey = progressKey?.startsWith("bika:") == true
+        val chapterProgressKey = chapterProgress || progressKey?.startsWith("bika:") == true
         val savedPage = effectiveProgressKey?.let { readerProgress(it) }?.takeIf { it > 1 }
         val entry = UnifiedHistoryEntry(
             source = item.source,

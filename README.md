@@ -16,7 +16,7 @@
 ![platform](https://img.shields.io/badge/platform-Android%208.0%2B-3DDC84?logo=android&logoColor=white)
 [![stars](https://img.shields.io/github/stars/lsz5h/sanyuanse?label=stars&color=blue)](https://github.com/lsz5h/sanyuanse/stargazers)
 
-非官方 · 非商业 · 个人爱好项目 · 当前开发版 **v0.15.0-beta.1**
+非官方 · 非商业 · 个人爱好项目 · 当前开发版 **v0.15.1-beta.1**
 
 [**⬇ 下载 APK**](#download) · [截图](#screenshots) · [常见问题](#faq) · [架构](docs/ARCHITECTURE.md) · [构建](docs/BUILDING.md) · [参与贡献](CONTRIBUTING.md) · [更新日志](CHANGELOG.md)
 
@@ -32,16 +32,16 @@
 
 ## 下载 · Download
 
-**当前开发者预览：v0.15.0-beta.1**（2027-01-02） · [Release notes](https://github.com/lsz5h/sanyuanse/releases/tag/v0.15.0-beta.1) · [全部版本](https://github.com/lsz5h/sanyuanse/releases) · [更新日志](CHANGELOG.md)
+**当前开发者预览：v0.15.1-beta.1**（2027-01-02） · [Release notes](https://github.com/lsz5h/sanyuanse/releases/tag/v0.15.1-beta.1) · [全部版本](https://github.com/lsz5h/sanyuanse/releases) · [更新日志](CHANGELOG.md)
 
 | 你的设备 | 推荐 APK | 大小 |
 | --- | --- | ---: |
-| 近几年大多数 Android 手机（64 位） | [⬇ sanyuanse-v0.15.0-beta.1-clean-arm64-v8a.apk](https://github.com/lsz5h/sanyuanse/releases/download/v0.15.0-beta.1/sanyuanse-v0.15.0-beta.1-clean-arm64-v8a.apk) | 6.96 MB |
-| 老款 32 位 Android 手机 | [⬇ sanyuanse-v0.15.0-beta.1-clean-armeabi-v7a.apk](https://github.com/lsz5h/sanyuanse/releases/download/v0.15.0-beta.1/sanyuanse-v0.15.0-beta.1-clean-armeabi-v7a.apk) | 6.96 MB |
-| x86_64 模拟器 / 开发测试 | [⬇ sanyuanse-v0.15.0-beta.1-clean-x86_64.apk](https://github.com/lsz5h/sanyuanse/releases/download/v0.15.0-beta.1/sanyuanse-v0.15.0-beta.1-clean-x86_64.apk) | 6.96 MB |
+| 近几年大多数 Android 手机（64 位） | [⬇ sanyuanse-v0.15.1-beta.1-clean-arm64-v8a.apk](https://github.com/lsz5h/sanyuanse/releases/download/v0.15.1-beta.1/sanyuanse-v0.15.1-beta.1-clean-arm64-v8a.apk) | 6.96 MB |
+| 老款 32 位 Android 手机 | [⬇ sanyuanse-v0.15.1-beta.1-clean-armeabi-v7a.apk](https://github.com/lsz5h/sanyuanse/releases/download/v0.15.1-beta.1/sanyuanse-v0.15.1-beta.1-clean-armeabi-v7a.apk) | 6.96 MB |
+| x86_64 模拟器 / 开发测试 | [⬇ sanyuanse-v0.15.1-beta.1-clean-x86_64.apk](https://github.com/lsz5h/sanyuanse/releases/download/v0.15.1-beta.1/sanyuanse-v0.15.1-beta.1-clean-x86_64.apk) | 6.96 MB |
 
-- 需要 **Android 8.0+（API 26+）**；v0.15.0-beta.1 与 v0.9–v0.14.2 使用同一把发布签名密钥，可直接从旧公开版覆盖升级。早期本地 debug 签名版本（v0.8 及以前）和测试签名的内部完整版不能直接覆盖，需先卸载对应版本。
-- 校验文件：[SHA256SUMS.txt](https://github.com/lsz5h/sanyuanse/releases/download/v0.15.0-beta.1/SHA256SUMS.txt) · 发布签名公钥：[sanyuanse-release-cert.pem](https://github.com/lsz5h/sanyuanse/releases/download/v0.15.0-beta.1/sanyuanse-release-cert.pem)。各文件的 SHA-256 见下方[预览说明](#preview)。
+- 需要 **Android 8.0+（API 26+）**；v0.15.1-beta.1 与 v0.9–v0.15.0 使用同一把发布签名密钥，可直接从旧公开版覆盖升级。早期本地 debug 签名版本（v0.8 及以前）和测试签名的内部完整版不能直接覆盖，需先卸载对应版本。
+- 校验文件：[SHA256SUMS.txt](https://github.com/lsz5h/sanyuanse/releases/download/v0.15.1-beta.1/SHA256SUMS.txt) · 发布签名公钥：[sanyuanse-release-cert.pem](https://github.com/lsz5h/sanyuanse/releases/download/v0.15.1-beta.1/sanyuanse-release-cert.pem)。各文件的 SHA-256 见下方[预览说明](#preview)。
 
 > [!WARNING]
 > **这是 beta 阶段的开发版，不是功能完整的消费级发行版；三端关键词同步第一版已接入（本地纠错/候选 + 多关键词芯片，详情页标签可带入统一搜索），本机收藏、统一下载与离线阅读也已接入第一版（仅本机持久化，不含跨设备同步）。** 公开 APK 是仅由本仓库源码构建的 **clean** 版，**不包含** JMComic3 与 Pixiv Viewer 的第三方网页 bundle：这两个来源的 WebView 登录/网页页面在此预览中不可用，原生搜索、详情与阅读器只在公共接口可用时工作。Bika 的已登录章节续读与真机触控/性能也尚未完成真机验证。详见 [Known gaps](#known-gaps) 和 [FAQ](#faq)。
@@ -62,8 +62,9 @@
 
 <a id="what-is-this"></a>
 
-## v0.11 → v0.15.0 新功能 · What's new
+## v0.11 → v0.15.1 新功能 · What's new
 
+- **多话与加载修复（v0.15.1-beta.1）**：JM `series` 章节解析接入，Pixiv 漫画系列按 `illust_series` 拉全章节目录，三端共用章节选择与逐话进度；JM 页图/下载图与封面在镜像 host 轮换时自动换线，首页/收藏/历史/搜索卡片封面具 fallback；Bika 章节接口失败按话数兜底，Pixiv 系列目录失败可重试。详情封面从实际返回 album 的 API host 重建并写回历史。
 - **阅读器大补（v0.15.0-beta.1）**：齿轮成为唯一阅读设置入口，面板按阅读方式 / 自动阅读 / 背景与亮度 / 显示 / 条漫排版 / 手势与翻页 / 章节 / 阅读预设分组。新增 6 种背景色、屏幕压暗、页码与常亮开关、条漫页间距/左右留白、点按区域（默认 / 反转 / 仅控制栏）与三栏预览、音量键翻页与反转、按作品单独记忆阅读方式、自动裁白边、双页显示、自动识别条漫/页漫、3 槽阅读预设、双击/按钮进入的缩放浮层（双指 1–5 倍、拖动、适应屏幕/宽度/高度）、墨水屏灰度、自动进入下一章、跳过已读章节、跳页缩略图。自动滚动在教学式条漫中继续可用。
 - **收藏更新流与首页（v0.15.0-beta.1）**：首页新增“继续阅读”卡片（最近 6 部及进度）和 Bika “收藏更新”流；收藏会保存上次检查到的章节数和更新时间，检查时显示“共 N 话 / 更新于日期”或“新增 N 话”，可一键检查更新。
 - **搜索与下载（v0.15.0-beta.1）**：搜索提示精简，输入框右侧“筛选”面板支持仅中文、切换查看来源、Pixiv R-18/R-18G/AI 过滤；来源计数统一为“已加载/总数”，Pixiv 无总数时在还有下一页时显示 `?`。下载新增当前章快捷入口、暂停/继续、等待任务“优先”（不抢占正在下载的任务）。
@@ -134,7 +135,7 @@ Sanyuanse 是在 **DeepSeek Harness** 中借助 DeepSeek 驱动的编码智能�
 
 应用首次启动时会显示精简版使用须知，需要勾选“我已年满 18 周岁并已阅读上述内容”后才能进入；完整版本也可以在 设置 → 应用与关于 → 关于与开源声明 → 使用须知与适龄提示 中随时查看。
 
-## Feature status (v0.15.0-beta.1)
+## Feature status (v0.15.1-beta.1)
 
 ### Working / implemented in source
 
@@ -192,7 +193,7 @@ Sanyuanse 是在 **DeepSeek Harness** 中借助 DeepSeek 驱动的编码智能�
 - **Cross-source search-term synchronization is planned, not in this beta**: the offline dictionary maps a canonical title to each source's own query language, but it does not yet share one unified query state across the three source pages.
 - **Unified local data is device-only**: watch history (latest 100 works), local favourites (latest 500) and the unified download queue live on this device and are not synced across devices. Downloads are stored in app-private storage and can be deleted per item from 我的 → 下载; there is no CBZ export, folder/category management for favourites, or WorkManager/foreground-service queue yet. If Android kills the app process, pending tasks resume on the next app launch.
 - Pixiv novels are not part of the native reader yet; native image viewer has no pinch-zoom/save.
-- The unified shell, unified discovery, source-scoped search, work-code search, local favourites/downloads, native readers, settings/storage/routing, feedback cards and update card are compile-tested and smoke-tested on the headless Android 11 x86_64 emulator on the NAS using the data-preserving development install. v0.15.0-beta.1 checks are listed below and in the changelog; physical-device gestures/performance still need a real-device pass. Pixiv *illustrations* intentionally keep the simpler gallery viewer. Reader zoom is a separate page overlay (not pinch zoom inside the pager), and tap-zone preview does not yet support drag-to-edit regions.
+- The unified shell, unified discovery, source-scoped search, work-code search, local favourites/downloads, native readers, settings/storage/routing, feedback cards and update card are compile-tested and smoke-tested on the headless Android 11 x86_64 emulator on the NAS using the data-preserving development install. v0.15.1-beta.1 checks are listed below and in the changelog; physical-device gestures/performance still need a real-device pass. Pixiv *illustrations* intentionally keep the simpler gallery viewer. Reader zoom is a separate page overlay (not pinch zoom inside the pager), and tap-zone preview does not yet support drag-to-edit regions.
 - R8 release builds and the separate release signing key are in place since v0.9; reproducible local asset preparation, versioned data migrations and a store-ready release pipeline are still not polished.
 - No third-party web bundle is included in this repository, so a fresh clone is a *source checkout*, not an out-of-the-box full app build until you follow [docs/BUILDING.md](docs/BUILDING.md#prepare-the-web-sources).
 
@@ -268,24 +269,24 @@ This repository is **not** a redistribution of the three full apps. In particula
 
 <a id="preview"></a>
 
-## Clean public developer preview (v0.15.0-beta.1)
+## Clean public developer preview (v0.15.1-beta.1)
 
-The current development binary is attached to [Releases · v0.15.0-beta.1](https://github.com/lsz5h/sanyuanse/releases/tag/v0.15.0-beta.1). It is built by the Gradle **release** variant on a NAS from this public source only, then signed with the dedicated Sanyuanse release key. The launcher identity remains original tricolor artwork; original Bika/JMComic3/Pixiv Viewer icons appear only inside the app for source recognition. No third-party web bundles are included. This release is published as the latest GitHub release (same convention as previous alpha/beta builds); the `beta.1` tag marks it as a development build — physical-device verification, fuller native settings adapters and Pixiv novels remain open work. The earlier v0.9.0-alpha release temporarily used custom in-app badges; v0.10 restored the original in-app icons and v0.11.1 keeps that branding.
+The current development binary is attached to [Releases · v0.15.1-beta.1](https://github.com/lsz5h/sanyuanse/releases/tag/v0.15.1-beta.1). It is built by the Gradle **release** variant on a NAS from this public source only, then signed with the dedicated Sanyuanse release key. The launcher identity remains original tricolor artwork; original Bika/JMComic3/Pixiv Viewer icons appear only inside the app for source recognition. No third-party web bundles are included. This release is published as the latest GitHub release (same convention as previous alpha/beta builds); the `beta.1` tag marks it as a development build — physical-device verification, fuller native settings adapters and Pixiv novels remain open work. The earlier v0.9.0-alpha release temporarily used custom in-app badges; v0.10 restored the original in-app icons and v0.11.1 keeps that branding.
 
 | Asset | ABI | Size | SHA-256 |
 |---|---|---:|---|
-| `sanyuanse-v0.15.0-beta.1-clean-arm64-v8a.apk` | arm64-v8a | 6,956,525 bytes | `6f6c9b3533f03def73e65fdad1804e183ed8b2a0d912dddb08e75ec9593814b3` |
-| `sanyuanse-v0.15.0-beta.1-clean-armeabi-v7a.apk` | armeabi-v7a | 6,956,529 bytes | `926f364c0d8b44499ac245daf6351822111e604a8a8f791c548349d8efc20a82` |
-| `sanyuanse-v0.15.0-beta.1-clean-x86_64.apk` | x86_64 (emulator) | 6,956,519 bytes | `1d388a4d0aa7d43a617712dbf4c2d61b9308c50de6e271f1005399e2b12b5f68` |
+| `sanyuanse-v0.15.1-beta.1-clean-arm64-v8a.apk` | arm64-v8a | 6,956,525 bytes | `747808aca6f0c635f7de6a54271be6d0f70171103bbdd6fb696d6ab38ad29ab5` |
+| `sanyuanse-v0.15.1-beta.1-clean-armeabi-v7a.apk` | armeabi-v7a | 6,956,529 bytes | `935ba9dd7a7ae48caaf294740b4fd5123fcc5282a3cf25e449558be32874109b` |
+| `sanyuanse-v0.15.1-beta.1-clean-x86_64.apk` | x86_64 (emulator) | 6,956,519 bytes | `a09201adde2c751c57c78637c93f303508cdc12c09201e6eab90202464899fed` |
 
-- App label: 三原色 · package `com.shizq.bika.unified` · `versionCode 90` · `versionName 1.11.28` (inherited upstream value). In-app Sanyuanse version: `v0.15.0-beta.1`.
+- App label: 三原色 · package `com.shizq.bika.unified` · `versionCode 91` · `versionName 1.11.28` (inherited upstream value). In-app Sanyuanse version: `v0.15.1-beta.1`.
 - Release signing certificate SHA-256: `C5:79:32:9E:37:94:1B:3C:3D:41:39:DC:02:4B:5E:00:10:47:72:C5:26:71:63:54:71:AE:20:B4:CC:B5:61:C8`. The public certificate is attached to the release; the private key is kept outside Git with an encrypted backup.
-- **Signing / upgrade path:** v0.15.0-beta.1 uses the same release key as v0.9–v0.14.2, so it installs as an upgrade over any of them. That key is distinct from the development key used by earlier local debug-signed builds (and by the unlisted internal full build): uninstall an old 三原色/合漫 debug or internal build before installing this preview on the same phone.
-- **What works (v0.15.0-beta.1):** everything from v0.14.2 plus the reader settings/zoom/spread/E-ink/preset/auto-next/skip-read batch, home continue-reading and Bika update feed, search filter sheet and `loaded/total` counters, download pause/resume/current-chapter/priority, JM/Pixiv/Bika health-based automatic routing with cross-process last-good and Pixiv WebView sync, local JSON backup/restore, first-run notice and unified offline messages. The clean release package is verified for `versionCode 90`, `versionName 1.11.28`, in-app `v0.15.0-beta.1`, release-key signature, DEX version string and the absence of JM/Pixiv web bundles (each APK contains only `assets/web/README.md`).
-- **v0.15.0-beta.1 verification:** full JVM app suite **274/274** and `core:network` **61/61**, total **335/335**, with zero failures/errors. Emulator checks covered reader auto-detection/presets/zoom/E-ink, search counts/filter, local backup/restore, notice gate, chapter auto-next and skip-read, chapter download pause/resume and waiting-task priority, persistent last-good across process restart, real iptables failure injection for Pixiv (`hibi-nx.fly.dev` → `api.cocomi.eu.org`), and offline messages on Home/search/detail. The clean build completed in **2m27s** after the R8 memory scope was raised to `8G/9G/1G` for the larger v0.15 codebase.
+- **Signing / upgrade path:** v0.15.1-beta.1 uses the same release key as v0.9–v0.15.0, so it installs as an upgrade over any of them. That key is distinct from the development key used by earlier local debug-signed builds (and by the unlisted internal full build): uninstall an old 三原色/合漫 debug or internal build before installing this preview on the same phone.
+- **What works (v0.15.1-beta.1):** everything from v0.15.0 plus multi-chapter JM series, complete Pixiv manga-series catalogues, shared chapter selection/per-chapter progress/auto-next/skip-read, current-chapter downloads for series, cover rebuild from the API host that served the album, JM image/cover mirror fallback across home/history/favourites/search, retry handling on partial-connectivity networks, Bika chapter-list fallback and a retryable Pixiv series failure. The clean release package is verified for `versionCode 91`, `versionName 1.11.28`, in-app `v0.15.1-beta.1`, release-key signature, DEX version string and the absence of JM/Pixiv web bundles (each APK contains only `assets/web/README.md`).
+- **v0.15.1-beta.1 verification:** full JVM app suite **290/290** and `core:network` **61/61**, total **351/351**, with zero failures/errors. Emulator checks covered JM `1028670` (45 chapters / 514 pages), Pixiv series `340649` (35 / 200) and single work `154105794` (36 pages), plus an 11-chapter Bika work; chapter selection/resume, auto-next/skip-read, series download-current-chapter, detail/home covers and image mirror fallback. The clean build completed in **180s** (3m0s; 182s including signing) with the `8G/9G/1G` memory scope. Image mirror and cover fallback paths are covered by unit tests and real mirror probes.
 - **What is intentionally missing:** JMComic3 and Pixiv Viewer web bundles are not included, so their in-app WebView login/source pages and features that require those web bundles are unavailable in this preview. They can still be explored through the project's native clients where the public APIs respond. This is a developer preview, not a Play Store or feature-complete consumer release.
 - **Not yet verified on a physical phone in this pass:** real-device touch/performance, remembered-password recovery and the full authenticated Bika flow were exercised only on the NAS emulator with logged-in test data, not on physical hardware. The clean x86_64 release APK was verified but not installed over the data-bearing development emulator; live checks used the development debug build.
-- **History notes:** entries are stored only in app-private preferences on the device (latest 100 works, one row per source+work). Clear/remove affect only this local list; account sessions, source favourites and the reader's saved resume positions are not deleted. Earlier v0.10–v0.14.2 smoke-test records remain in [CHANGELOG.md](CHANGELOG.md).
+- **History notes:** entries are stored only in app-private preferences on the device (latest 100 works, one row per source+work). Clear/remove affect only this local list; account sessions, source favourites and the reader's saved resume positions are not deleted. Earlier v0.10–v0.15.0 smoke-test records remain in [CHANGELOG.md](CHANGELOG.md).
 
 <a id="faq"></a>
 

@@ -21,7 +21,11 @@ import kotlinx.coroutines.launch
 sealed interface NativeDetailState {
     data object Loading : NativeDetailState
     data class Jm(val detail: JmAlbumDetail) : NativeDetailState
-    data class Pixiv(val detail: PixivDetail) : NativeDetailState
+    data class Pixiv(
+        val detail: PixivDetail,
+        val chapters: List<PixivChapter> = emptyList(),
+        val chaptersFailed: Boolean = false,
+    ) : NativeDetailState
     data class Bika(
         val detail: BikaUnifiedDetail,
         val chapters: List<BikaUnifiedChapter>,
@@ -43,6 +47,11 @@ sealed interface NativeReaderState {
         /** Non-null for Bika chapters; lets the reader refetch pages after a line switch. */
         val bikaComicId: String? = null,
         val bikaChapterOrder: Int? = null,
+        /** Series metadata for JM/Pixiv multi-chapter works. */
+        val seriesId: String? = null,
+        val chapterId: String? = null,
+        val chapterOrder: Int? = null,
+        val chapterTitle: String? = null,
     ) : NativeReaderState
     /** Pixiv single illustrations / multi-page illustrations keep the gallery-style viewer. */
     data class Illustration(val title: String, val urls: List<String>) : NativeReaderState
@@ -110,6 +119,59 @@ internal fun nextBikaChapterForReader(
     return null
 }
 
+/**
+ * Generic next-chapter lookup for JM and Pixiv series. [progressKeyFor] lets
+ * each source use its own per-chapter key while sharing the same skip-read
+ * semantics as Bika.
+ */
+internal fun nextNativeChapterForReader(
+    chapters: List<NativeChapter>,
+    currentOrder: Int,
+    skipRead: Boolean,
+    progressKeyFor: (NativeChapter) -> String,
+    progressOf: (String) -> Int,
+    totalPagesOf: (String) -> Int,
+): NativeChapter? {
+    val sorted = chapters.sortedBy { it.order }
+    val currentIndex = sorted.indexOfFirst { it.order == currentOrder }
+    if (currentIndex < 0) return null
+    var index = currentIndex + 1
+    while (index < sorted.size) {
+        val chapter = sorted[index]
+        if (!skipRead) return chapter
+        val key = progressKeyFor(chapter)
+        val total = totalPagesOf(key)
+        if (total <= 0 || progressOf(key) < total) return chapter
+        index += 1
+    }
+    return null
+}
+
+private const val FALLBACK_BIKA_CHAPTER_LIMIT = 2000
+
+/**
+ * Bika's detail response carries the episode count even when the chapter
+ * endpoint fails. Falling back to synthetic order-only chapters keeps the
+ * detail readable instead of showing "暂无可读章节" for a work that clearly
+ * has episodes; the next detail open retries the real chapter titles.
+ */
+internal fun bikaChaptersOrFallback(
+    chapters: List<BikaUnifiedChapter>?,
+    episodeCount: Int,
+): List<BikaUnifiedChapter> {
+    if (!chapters.isNullOrEmpty()) return chapters
+    if (episodeCount <= 0) return emptyList()
+    val count = episodeCount.coerceAtMost(FALLBACK_BIKA_CHAPTER_LIMIT)
+    return (1..count).map { order ->
+        BikaUnifiedChapter(
+            id = "fallback-$order",
+            order = order,
+            title = "第 $order 话",
+            updatedAt = "",
+        )
+    }
+}
+
 @HiltViewModel
 class NativeDetailViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -125,8 +187,10 @@ class NativeDetailViewModel @Inject constructor(
     private val pixivClient = PixivSearchClient()
     private var loadJob: Job? = null
     private var readerJob: Job? = null
+    private var currentItem: UnifiedSearchItem? = null
 
     fun load(item: UnifiedSearchItem) {
+        currentItem = item
         loadJob?.cancel()
         readerJob?.cancel()
         reader = NativeReaderState.Closed
@@ -134,8 +198,14 @@ class NativeDetailViewModel @Inject constructor(
         loadJob = viewModelScope.launch {
             val loaded = try {
                 when (item.source) {
-                    UnifiedSource.JM -> NativeDetailState.Jm(jmClient.album(item.id))
-                    UnifiedSource.PIXIV -> NativeDetailState.Pixiv(pixivClient.illustDetail(item.id))
+                    UnifiedSource.JM -> {
+                        val detail = jmClient.album(item.id)
+                        // Have the image mirror table ready before the reader
+                        // starts fetching pages; this must not delay the detail.
+                        viewModelScope.launch { jmClient.warmImageHosts() }
+                        NativeDetailState.Jm(detail)
+                    }
+                    UnifiedSource.PIXIV -> loadPixiv(item)
                     UnifiedSource.BIKA -> loadBika(item.id)
                 }
             } catch (e: CancellationException) {
@@ -157,20 +227,28 @@ class NativeDetailViewModel @Inject constructor(
     /** Keeps the local watch-history row fresh whenever a native detail is viewed. */
     private fun recordHistoryOpened(item: UnifiedSearchItem, loaded: NativeDetailState) {
         when (loaded) {
-            is NativeDetailState.Jm -> UnifiedRouting.recordWatchOpen(
-                item = item,
-                title = loaded.detail.title,
-                author = loaded.detail.authors.joinToString(" / ").ifBlank { item.author },
-                progressKey = "jm:${item.id}",
-            )
-            is NativeDetailState.Pixiv -> UnifiedRouting.recordWatchOpen(
-                item = item,
-                title = loaded.detail.title,
-                author = loaded.detail.author.ifBlank { item.author },
-                coverUrl = loaded.detail.coverUrl ?: item.coverUrl,
-                mediaKind = loaded.detail.mediaKind ?: item.mediaKind,
-                progressKey = "pixiv:${item.id}",
-            )
+            is NativeDetailState.Jm -> {
+                val isSeries = loaded.detail.chapters.size > 1
+                UnifiedRouting.recordWatchOpen(
+                    item = item,
+                    title = loaded.detail.title,
+                    author = loaded.detail.authors.joinToString(" / ").ifBlank { item.author },
+                    coverUrl = loaded.detail.coverUrl ?: item.coverUrl,
+                    // A series row keeps the last read chapter when the detail is reopened.
+                    progressKey = if (isSeries) null else "jm:${item.id}",
+                )
+            }
+            is NativeDetailState.Pixiv -> {
+                val isSeries = loaded.chapters.size > 1
+                UnifiedRouting.recordWatchOpen(
+                    item = item,
+                    title = loaded.detail.seriesTitle ?: loaded.detail.title,
+                    author = loaded.detail.author.ifBlank { item.author },
+                    coverUrl = loaded.detail.coverUrl ?: item.coverUrl,
+                    mediaKind = loaded.detail.mediaKind ?: item.mediaKind,
+                    progressKey = if (isSeries) null else "pixiv:${item.id}",
+                )
+            }
             is NativeDetailState.Bika -> UnifiedRouting.recordWatchOpen(
                 item = item,
                 title = loaded.detail.title,
@@ -186,6 +264,13 @@ class NativeDetailViewModel @Inject constructor(
     fun openReader(item: UnifiedSearchItem) {
         when (val current = state) {
             is NativeDetailState.Jm -> {
+                if (current.detail.chapters.size > 1) {
+                    val chapter = current.detail.chapters.firstOrNull {
+                        it.order == item.resumeChapterOrder
+                    } ?: current.detail.chapters.first()
+                    openJmChapter(item, chapter)
+                    return
+                }
                 readerJob?.cancel()
                 reader = NativeReaderState.Loading
                 readerJob = viewModelScope.launch {
@@ -218,6 +303,15 @@ class NativeDetailViewModel @Inject constructor(
                 }
             }
             is NativeDetailState.Pixiv -> {
+                if (current.chapters.size > 1) {
+                    val chapter = current.chapters.firstOrNull {
+                        it.chapter.order == item.resumeChapterOrder
+                    } ?: current.chapters.firstOrNull {
+                        it.chapter.id == current.detail.id
+                    } ?: current.chapters.first()
+                    openPixivChapter(item, chapter.chapter.order)
+                    return
+                }
                 reader = if (current.detail.pageUrls.isEmpty()) {
                     NativeReaderState.Error("这个作品暂时没有可取回的图片")
                 } else {
@@ -236,6 +330,183 @@ class NativeDetailViewModel @Inject constructor(
             }
             else -> Unit
         }
+    }
+
+    /** Opens one selected chapter of a JM series using that chapter's own id. */
+    fun openJmChapter(item: UnifiedSearchItem, chapter: NativeChapter) {
+        val detail = (state as? NativeDetailState.Jm)?.detail ?: return
+        val isSeries = detail.chapters.size > 1
+        val seriesId = detail.seriesId ?: item.id
+        val progressKey = if (isSeries) "jm:$seriesId:${chapter.id}" else "jm:${item.id}"
+        readerJob?.cancel()
+        reader = NativeReaderState.Loading
+        UnifiedRouting.recordWatchOpen(
+            item = item,
+            title = detail.title,
+            author = detail.authors.joinToString(" / ").ifBlank { item.author },
+            coverUrl = detail.coverUrl ?: item.coverUrl,
+            progressKey = progressKey,
+            chapterOrder = if (isSeries) chapter.order else null,
+            chapterTitle = if (isSeries) chapter.title else null,
+            chapterProgress = isSeries,
+        )
+        readerJob = viewModelScope.launch {
+            reader = try {
+                val data = jmClient.pages(chapter.id)
+                NativeReaderState.Manga(
+                    title = if (isSeries) listOf(detail.title, chapter.title).joinToString(" · ") else data.title,
+                    pages = data.pages.map { page ->
+                        MangaPage(
+                            page = page.page,
+                            url = page.url,
+                            jmAlbumId = data.id,
+                            jmScrambleId = data.scrambleId,
+                        )
+                    },
+                    progressKey = progressKey,
+                    jmAlbumId = data.id,
+                    seriesId = if (isSeries) seriesId else null,
+                    chapterId = if (isSeries) chapter.id else null,
+                    chapterOrder = if (isSeries) chapter.order else null,
+                    chapterTitle = if (isSeries) chapter.title else null,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                NativeReaderState.Error(
+                    networkErrorMessage(
+                        online = UnifiedConnectivity.isOnline(context),
+                        raw = e.message,
+                        fallback = "取页失败",
+                    ),
+                )
+            }
+        }
+    }
+
+    /** Opens one selected chapter of a Pixiv manga series from the cached series detail. */
+    fun openPixivChapter(item: UnifiedSearchItem, chapterOrder: Int) {
+        val current = state as? NativeDetailState.Pixiv ?: return
+        val selected = current.chapters.firstOrNull { it.chapter.order == chapterOrder } ?: return
+        val detail = selected.detail
+        val isSeries = current.chapters.size > 1
+        val seriesId = detail.seriesId ?: current.detail.seriesId ?: item.id
+        val progressKey = if (isSeries) "pixiv:$seriesId:${selected.chapter.id}" else "pixiv:${item.id}"
+        val seriesTitle = detail.seriesTitle ?: current.detail.seriesTitle
+        val displayTitle = if (isSeries) {
+            listOfNotNull(seriesTitle, selected.chapter.title).joinToString(" · ")
+        } else {
+            detail.title
+        }
+        readerJob?.cancel()
+        UnifiedRouting.recordWatchOpen(
+            item = item,
+            title = seriesTitle ?: detail.title,
+            author = detail.author.ifBlank { item.author },
+            coverUrl = detail.coverUrl ?: item.coverUrl,
+            mediaKind = detail.mediaKind ?: item.mediaKind,
+            progressKey = progressKey,
+            chapterOrder = if (isSeries) selected.chapter.order else null,
+            chapterTitle = if (isSeries) selected.chapter.title else null,
+            chapterProgress = isSeries,
+        )
+        reader = when {
+            detail.mediaKind == "漫画" && detail.pageUrls.isNotEmpty() -> NativeReaderState.Manga(
+                title = displayTitle,
+                pages = detail.pageUrls.mapIndexed { index, url ->
+                    MangaPage(page = index + 1, url = url)
+                },
+                progressKey = progressKey,
+                seriesId = if (isSeries) seriesId else null,
+                chapterId = if (isSeries) selected.chapter.id else null,
+                chapterOrder = if (isSeries) selected.chapter.order else null,
+                chapterTitle = if (isSeries) selected.chapter.title else null,
+            )
+            detail.pageUrls.isNotEmpty() -> NativeReaderState.Illustration(displayTitle, detail.pageUrls)
+            else -> NativeReaderState.Error("这个作品暂时没有可取回的图片")
+        }
+    }
+
+    /** Updates the native detail metadata when another Pixiv series chapter is selected. */
+    fun selectPixivChapter(chapterOrder: Int) {
+        val current = state as? NativeDetailState.Pixiv ?: return
+        val selected = current.chapters.firstOrNull { it.chapter.order == chapterOrder } ?: return
+        state = current.copy(detail = selected.detail)
+    }
+
+    /** Retries a failed Pixiv series lookup without discarding the loaded detail. */
+    fun retryPixivChapters(item: UnifiedSearchItem) {
+        val current = state as? NativeDetailState.Pixiv ?: return
+        val seriesId = current.detail.seriesId ?: return
+        viewModelScope.launch {
+            val chapters = runCatching { pixivClient.illustSeries(seriesId) }.getOrNull() ?: return@launch
+            val latest = state as? NativeDetailState.Pixiv ?: return@launch
+            if (latest.detail.seriesId != seriesId) return@launch
+            val selected = chapters.firstOrNull { it.chapter.order == item.resumeChapterOrder }
+                ?: chapters.firstOrNull { it.chapter.id == latest.detail.id }
+                ?: chapters.firstOrNull()
+            state = latest.copy(
+                detail = selected?.detail ?: latest.detail,
+                chapters = chapters,
+                chaptersFailed = false,
+            )
+        }
+    }
+
+    /** Continues a JM series from the reader; skip-read uses per-chapter saved progress. */
+    fun openNextJmChapter(skipRead: Boolean): Boolean {
+        val current = reader as? NativeReaderState.Manga ?: return false
+        val seriesId = current.seriesId ?: return false
+        val detailState = state as? NativeDetailState.Jm ?: return false
+        val chapters = detailState.detail.chapters
+        val currentOrder = current.chapterOrder
+            ?: chapters.firstOrNull { it.id == current.chapterId }?.order
+            ?: return false
+        val next = nextNativeChapterForReader(
+            chapters = chapters,
+            currentOrder = currentOrder,
+            skipRead = skipRead,
+            progressKeyFor = { "jm:$seriesId:${it.id}" },
+            progressOf = UnifiedRouting::readerProgress,
+            totalPagesOf = UnifiedRouting::readerTotalPages,
+        ) ?: return false
+        val item = currentItem
+            ?: UnifiedSearchItem(
+                source = UnifiedSource.JM,
+                id = seriesId,
+                title = detailState.detail.title,
+                author = detailState.detail.authors.joinToString(" / "),
+            )
+        openJmChapter(item, next)
+        return true
+    }
+
+    /** Continues a Pixiv manga series from the reader; skip-read uses per-chapter saved progress. */
+    fun openNextPixivChapter(skipRead: Boolean): Boolean {
+        val current = reader as? NativeReaderState.Manga ?: return false
+        val seriesId = current.seriesId ?: return false
+        val pixiv = state as? NativeDetailState.Pixiv ?: return false
+        val chapters = pixiv.chapters.map { it.chapter }
+        val currentOrder = current.chapterOrder
+            ?: chapters.firstOrNull { it.id == current.chapterId }?.order
+            ?: return false
+        val next = nextNativeChapterForReader(
+            chapters = chapters,
+            currentOrder = currentOrder,
+            skipRead = skipRead,
+            progressKeyFor = { "pixiv:$seriesId:${it.id}" },
+            progressOf = UnifiedRouting::readerProgress,
+            totalPagesOf = UnifiedRouting::readerTotalPages,
+        ) ?: return false
+        val item = currentItem
+            ?: UnifiedSearchItem(
+                source = UnifiedSource.PIXIV,
+                id = next.id,
+                title = pixiv.detail.title,
+                author = pixiv.detail.author,
+            )
+        openPixivChapter(item, next.order)
+        return true
     }
 
     /**
@@ -413,7 +684,14 @@ class NativeDetailViewModel @Inject constructor(
         return try {
             val request = when (val current = state) {
                 is NativeDetailState.Jm -> {
-                    val data = jmClient.pages(item.id)
+                    val isSeries = current.detail.chapters.size > 1
+                    val chapter = if (isSeries) {
+                        current.detail.chapters.firstOrNull { it.order == selectedChapterOrder }
+                            ?: return "请先选择要下载的章节"
+                    } else {
+                        null
+                    }
+                    val data = jmClient.pages(chapter?.id ?: item.id)
                     val pages = data.pages.map { page ->
                         UnifiedDownloadPage(
                             page = page.page,
@@ -426,28 +704,43 @@ class NativeDetailViewModel @Inject constructor(
                     if (pages.isEmpty()) return "这个作品暂时没有可下载的页面"
                     UnifiedDownloadRequest(
                         source = UnifiedSource.JM,
-                        workId = item.id,
+                        // Series entries are keyed by the series root so the same
+                        // chapter downloaded from a different entry id dedupes.
+                        workId = if (isSeries) current.detail.seriesId ?: item.id else item.id,
                         title = current.detail.title,
                         author = current.detail.authors.joinToString(" / ").ifBlank { item.author },
                         coverUrl = item.coverUrl,
                         mediaKind = "漫画",
+                        chapterOrder = chapter?.order,
+                        chapterTitle = chapter?.title,
                         pages = pages,
                     )
                 }
                 is NativeDetailState.Pixiv -> {
-                    val urls = if (useOriginal && current.detail.pageOriginalUrls.isNotEmpty()) {
-                        current.detail.pageOriginalUrls
+                    val isSeries = current.chapters.size > 1
+                    val selected = if (isSeries) {
+                        current.chapters.firstOrNull { it.chapter.order == selectedChapterOrder }
+                            ?: current.chapters.firstOrNull { it.chapter.id == current.detail.id }
+                            ?: return "请先选择要下载的章节"
                     } else {
-                        current.detail.pageUrls
+                        null
+                    }
+                    val detail = selected?.detail ?: current.detail
+                    val urls = if (useOriginal && detail.pageOriginalUrls.isNotEmpty()) {
+                        detail.pageOriginalUrls
+                    } else {
+                        detail.pageUrls
                     }
                     if (urls.isEmpty()) return "这个作品暂时没有可下载的图片"
                     UnifiedDownloadRequest(
                         source = UnifiedSource.PIXIV,
-                        workId = item.id,
-                        title = current.detail.title,
-                        author = current.detail.author.ifBlank { item.author },
-                        coverUrl = current.detail.coverUrl ?: item.coverUrl,
-                        mediaKind = current.detail.mediaKind,
+                        workId = if (isSeries) detail.seriesId ?: item.id else item.id,
+                        title = detail.seriesTitle ?: detail.title,
+                        author = detail.author.ifBlank { item.author },
+                        coverUrl = detail.coverUrl ?: item.coverUrl,
+                        mediaKind = detail.mediaKind,
+                        chapterOrder = selected?.chapter?.order,
+                        chapterTitle = selected?.chapter?.title,
                         pages = urls.mapIndexed { index, url ->
                             UnifiedDownloadPage(
                                 page = index + 1,
@@ -516,13 +809,36 @@ class NativeDetailViewModel @Inject constructor(
         reader = NativeReaderState.Closed
     }
 
+    private suspend fun loadPixiv(item: UnifiedSearchItem): NativeDetailState.Pixiv {
+        val detail = pixivClient.illustDetail(item.id)
+        val seriesId = detail.seriesId
+        val chaptersResult = if (detail.mediaKind == "漫画" && seriesId != null) {
+            runCatching { pixivClient.illustSeries(seriesId) }
+        } else {
+            Result.success(emptyList<PixivChapter>())
+        }
+        val chapters = chaptersResult.getOrNull().orEmpty()
+        val selected = chapters.firstOrNull { it.chapter.order == item.resumeChapterOrder }
+            ?: chapters.firstOrNull { it.chapter.id == detail.id }
+            ?: chapters.firstOrNull()
+        return NativeDetailState.Pixiv(
+            detail = selected?.detail ?: detail,
+            chapters = chapters,
+            chaptersFailed = chaptersResult.isFailure,
+        )
+    }
+
     private suspend fun loadBika(id: String): NativeDetailState = coroutineScope {
         val detailDeferred = async { bika.getComicDetails(id) }
         val chaptersDeferred = async {
-            runCatching { chapterRepository.getAllChapters(id) }.getOrDefault(emptyList())
+            runCatching { chapterRepository.getAllChapters(id) }
         }
         val raw = detailDeferred.await().comic
-        val chapters = chaptersDeferred.await().map(Chapter::toUnifiedBikaChapter)
+        val fetchedChapters = chaptersDeferred.await().getOrNull()
+        val chapters = bikaChaptersOrFallback(
+            chapters = fetchedChapters?.map(Chapter::toUnifiedBikaChapter),
+            episodeCount = raw.epsCount,
+        )
         val cover = raw.thumb.originalImageUrl.takeIf { it.isNotBlank() && !it.endsWith("static/") }
         NativeDetailState.Bika(
             detail = BikaUnifiedDetail(

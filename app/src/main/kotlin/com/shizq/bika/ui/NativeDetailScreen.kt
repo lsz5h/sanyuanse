@@ -135,6 +135,12 @@ fun NativeDetailScreen(
     var selectedBikaChapterOrder by rememberSaveable(item.source.name, item.id, item.resumeChapterOrder) {
         mutableIntStateOf(item.resumeChapterOrder ?: 0)
     }
+    var selectedJmChapterOrder by rememberSaveable(item.source.name, item.id, item.resumeChapterOrder) {
+        mutableIntStateOf(item.resumeChapterOrder ?: 0)
+    }
+    var selectedPixivChapterOrder by rememberSaveable(item.source.name, item.id, item.resumeChapterOrder) {
+        mutableIntStateOf(item.resumeChapterOrder ?: 0)
+    }
     LaunchedEffect(item.source, item.id) {
         viewModel.load(item)
     }
@@ -157,30 +163,66 @@ fun NativeDetailScreen(
                 )
                 is NativeDetailState.Jm -> {
                     val d = detail.detail
-                    val resumePage = UnifiedRouting.readerProgress("jm:${item.id}")
+                    val isSeries = d.chapters.size > 1
+                    val selectedChapter = if (isSeries) {
+                        d.chapters.firstOrNull { it.order == selectedJmChapterOrder }
+                            ?: d.chapters.firstOrNull { it.order == item.resumeChapterOrder }
+                            ?: d.chapters.firstOrNull { it.order == 1 }
+                            ?: d.chapters.firstOrNull()
+                    } else {
+                        null
+                    }
+                    val resumePage = if (selectedChapter != null) {
+                        UnifiedRouting.readerProgress(
+                            "jm:${d.seriesId ?: item.id}:${selectedChapter.id}",
+                        )
+                    } else {
+                        UnifiedRouting.readerProgress("jm:${item.id}")
+                    }
                     DetailContent(
                         sourceLabel = "JMComic3",
                         title = d.title,
                         authors = d.authors.map { it.trim() }.filter { it.isNotEmpty() }
                             .ifEmpty { listOf("未知作者") },
-                        meta = "共 ${d.totalPhotos} 页",
+                        meta = if (isSeries) {
+                            "${d.chapters.size} 话 · 共 ${d.totalPhotos} 页"
+                        } else {
+                            "共 ${d.totalPhotos} 页"
+                        },
                         tags = d.tags,
                         description = d.description,
-                        coverUrl = item.coverUrl,
+                        coverUrl = d.coverUrl ?: item.coverUrl,
+                        coverFallbackUrl = item.coverUrl,
                         iconRes = R.drawable.ic_source_jm,
                         accent = DetailJmAccent,
-                        actionLabel = if (resumePage > 1) "继续阅读 · 上次到第 $resumePage 页" else "原生漫画阅读 · 开始取页",
-                        onAction = { viewModel.openReader(item) },
+                        actionLabel = when {
+                            selectedChapter != null && resumePage > 1 ->
+                                "继续阅读 · ${selectedChapter.title} · 上次到第 $resumePage 页"
+                            selectedChapter != null -> "开始阅读 · ${selectedChapter.title}"
+                            resumePage > 1 -> "继续阅读 · 上次到第 $resumePage 页"
+                            else -> "原生漫画阅读 · 开始取页"
+                        },
+                        onAction = {
+                            if (selectedChapter != null) {
+                                viewModel.openJmChapter(item, selectedChapter)
+                            } else {
+                                viewModel.openReader(item)
+                            }
+                        },
                         onBack = onBack,
                         onSearchTag = { pendingTag = it },
                         onSearchCreator = { name, kind ->
                             pendingCreator = PendingCreator(name, kind)
                         },
+                        chapters = if (isSeries) d.chapters else emptyList(),
+                        selectedChapterOrder = selectedChapter?.order,
+                        onSelectChapter = { selectedJmChapterOrder = it.order },
                         isFavorite = isFavorite,
                         onToggleFavorite = { toggleFavorite() },
-                        onDownload = { startDownload(null) },
-                        downloadLabel = "下载本作",
+                        onDownload = { startDownload(if (isSeries) selectedChapter?.order else null) },
+                        downloadLabel = if (isSeries) "下载本话" else "下载本作",
                         downloadBusy = downloadBusy,
+                        downloadEnabled = !isSeries || selectedChapter != null,
                     )
                 }
                 is NativeDetailState.Pixiv -> {
@@ -200,34 +242,79 @@ fun NativeDetailScreen(
                             downloadBusy = downloadBusy,
                         )
                     } else {
-                        val resumePage = UnifiedRouting.readerProgress("pixiv:${item.id}")
+                        val isSeries = detail.chapters.size > 1
+                        val selectedChapter = if (isSeries) {
+                            detail.chapters.firstOrNull { it.chapter.order == selectedPixivChapterOrder }?.chapter
+                                ?: detail.chapters.firstOrNull { it.chapter.order == item.resumeChapterOrder }?.chapter
+                                ?: detail.chapters.firstOrNull { it.chapter.id == d.id }?.chapter
+                                ?: detail.chapters.firstOrNull()?.chapter
+                        } else {
+                            null
+                        }
+                        val resumePage = if (selectedChapter != null) {
+                            UnifiedRouting.readerProgress(
+                                "pixiv:${d.seriesId ?: item.id}:${selectedChapter.id}",
+                            )
+                        } else {
+                            UnifiedRouting.readerProgress("pixiv:${item.id}")
+                        }
+                        val totalSeriesPages = if (isSeries) {
+                            detail.chapters.sumOf { it.chapter.pageCount ?: 0 }
+                        } else {
+                            0
+                        }
                         DetailContent(
                             sourceLabel = "Pixiv Viewer",
-                            title = d.title,
+                            title = if (isSeries) d.seriesTitle ?: d.title else d.title,
                             authors = splitDetailAuthors(d.author),
-                            meta = listOfNotNull(d.mediaKind, "共 ${d.pageCount} 页").joinToString(" · "),
+                            meta = if (isSeries) {
+                                listOfNotNull(
+                                    d.mediaKind,
+                                    "${detail.chapters.size} 话",
+                                    if (totalSeriesPages > 0) "共 $totalSeriesPages 页" else null,
+                                ).joinToString(" · ")
+                            } else {
+                                listOfNotNull(d.mediaKind, "共 ${d.pageCount} 页").joinToString(" · ")
+                            },
                             tags = d.tags,
                             description = d.description,
                             coverUrl = d.coverUrl,
                             coverFallbackUrl = item.coverUrl,
                             iconRes = R.drawable.ic_source_pixiv,
                             accent = DetailPixivAccent,
-                            actionLabel = if (resumePage > 1) {
-                                "继续阅读 · 上次到第 $resumePage 页"
-                            } else {
-                                "原生漫画阅读 · 共 ${d.pageUrls.size} 页"
+                            actionLabel = when {
+                                selectedChapter != null && resumePage > 1 ->
+                                    "继续阅读 · ${selectedChapter.title} · 上次到第 $resumePage 页"
+                                selectedChapter != null -> "开始阅读 · ${selectedChapter.title}"
+                                resumePage > 1 -> "继续阅读 · 上次到第 $resumePage 页"
+                                else -> "原生漫画阅读 · 共 ${d.pageUrls.size} 页"
                             },
-                            onAction = { viewModel.openReader(item) },
+                            onAction = {
+                                if (selectedChapter != null) {
+                                    viewModel.openPixivChapter(item, selectedChapter.order)
+                                } else {
+                                    viewModel.openReader(item)
+                                }
+                            },
                             onBack = onBack,
                             onSearchTag = { pendingTag = it },
                             onSearchCreator = { name, kind ->
                                 pendingCreator = PendingCreator(name, kind)
                             },
+                            chapters = if (isSeries) detail.chapters.map { it.chapter } else emptyList(),
+                            selectedChapterOrder = selectedChapter?.order,
+                            onSelectChapter = { chapter ->
+                                selectedPixivChapterOrder = chapter.order
+                                viewModel.selectPixivChapter(chapter.order)
+                            },
+                            chaptersError = detail.chaptersFailed,
+                            onRetryChapters = { viewModel.retryPixivChapters(item) },
                             isFavorite = isFavorite,
                             onToggleFavorite = { toggleFavorite() },
-                            onDownload = { startDownload(null) },
-                            downloadLabel = "下载本作",
+                            onDownload = { startDownload(if (isSeries) selectedChapter?.order else null) },
+                            downloadLabel = if (isSeries) "下载本话" else "下载本作",
                             downloadBusy = downloadBusy,
+                            downloadEnabled = !isSeries || selectedChapter != null,
                         )
                     }
                 }
@@ -262,7 +349,7 @@ fun NativeDetailScreen(
                             else -> "开始阅读 · ${selectedChapter.title}"
                         },
                         actionEnabled = selectedChapter != null,
-                        chapters = detail.chapters,
+                        chapters = detail.chapters.map { it.toNativeChapter() },
                         selectedChapterOrder = selectedChapter?.order,
                         onSelectChapter = { selectedBikaChapterOrder = it.order },
                         onAction = {
@@ -317,15 +404,26 @@ fun NativeDetailScreen(
                     }
                     else -> null
                 },
-                onDownloadChapter = if (bikaComicId != null && bikaChapterOrder != null) {
-                    { startDownload(bikaChapterOrder) }
-                } else {
-                    null
+                onDownloadChapter = when {
+                    bikaComicId != null && bikaChapterOrder != null -> {
+                        { startDownload(bikaChapterOrder) }
+                    }
+                    reader.seriesId != null && reader.chapterOrder != null -> {
+                        { startDownload(reader.chapterOrder) }
+                    }
+                    else -> null
                 },
-                onNextChapter = if (bikaComicId != null && bikaChapterOrder != null) {
-                    { skipRead -> viewModel.openNextBikaChapter(skipRead) }
-                } else {
-                    null
+                onNextChapter = when {
+                    bikaComicId != null && bikaChapterOrder != null -> {
+                        { skipRead -> viewModel.openNextBikaChapter(skipRead) }
+                    }
+                    reader.seriesId != null && item.source == UnifiedSource.JM -> {
+                        { skipRead -> viewModel.openNextJmChapter(skipRead) }
+                    }
+                    reader.seriesId != null && item.source == UnifiedSource.PIXIV -> {
+                        { skipRead -> viewModel.openNextPixivChapter(skipRead) }
+                    }
+                    else -> null
                 },
             )
         }
@@ -828,9 +926,11 @@ private fun DetailContent(
     onSearchCreator: (String, String) -> Unit = { _, _ -> },
     chineseTeam: List<String> = emptyList(),
     actionEnabled: Boolean = true,
-    chapters: List<BikaUnifiedChapter> = emptyList(),
+    chapters: List<NativeChapter> = emptyList(),
     selectedChapterOrder: Int? = null,
-    onSelectChapter: (BikaUnifiedChapter) -> Unit = {},
+    onSelectChapter: (NativeChapter) -> Unit = {},
+    chaptersError: Boolean = false,
+    onRetryChapters: (() -> Unit)? = null,
     isFavorite: Boolean = false,
     onToggleFavorite: (() -> Unit)? = null,
     onDownload: (() -> Unit)? = null,
@@ -975,6 +1075,26 @@ private fun DetailContent(
                         }
                     }
                 }
+                if (chaptersError && chapters.isEmpty()) {
+                    Spacer(Modifier.height(20.dp))
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(enabled = onRetryChapters != null) {
+                                onRetryChapters?.invoke()
+                            },
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                    ) {
+                        Text(
+                            "系列目录加载失败，点击重试",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        )
+                    }
+                }
                 if (chapters.isNotEmpty()) {
                     Spacer(Modifier.height(20.dp))
                     Row(
@@ -1021,12 +1141,18 @@ private fun DetailContent(
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
                                         )
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(
-                                            "第 ${chapter.order} 话",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
+                                        val subtitle = chapter.pageCount?.let { "$it 页" }
+                                            ?: ("第 ${chapter.order} 话".takeIf {
+                                                chapter.title != "第 ${chapter.order} 话"
+                                            })
+                                        if (subtitle != null) {
+                                            Spacer(Modifier.height(2.dp))
+                                            Text(
+                                                subtitle,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
                                     }
                                 }
                             }

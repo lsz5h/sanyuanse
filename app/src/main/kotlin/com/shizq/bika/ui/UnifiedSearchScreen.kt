@@ -1128,11 +1128,13 @@ internal fun UnifiedResultCard(item: UnifiedSearchItem, onClick: () -> Unit) {
                 modifier = Modifier.size(40.dp).clip(RoundedCornerShape(4.dp)),
             )
             if (!item.coverUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = item.coverUrl,
+                ThumbnailFallbackImage(
+                    primaryUrl = item.coverUrl,
+                    fallbackUrl = JmImageHosts.coverFallbackUrl(item.coverUrl),
                     contentDescription = item.title,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
+                    fallbackContentScale = ContentScale.Crop,
                 )
             }
         }

@@ -4,6 +4,33 @@
 
 This is an early source repository. Versions before `v0.4.2-alpha` were developed locally and are recorded here for context; the public source snapshot starts at `v0.5.0-alpha`.
 
+## v0.15.1-beta.1 — 2027-01-02 (multi-chapter reading, covers and resilient image loading)
+
+> 很抱歉，之前的问题影响了你的使用：多话作品只能读到第一话，有些封面和图片也会在线路变化后消失。也谢谢你的反馈和耐心——这个版本把章节读取、封面和图片线路重试补成了一套更可靠的链路。
+
+**Release status**
+
+- Patch beta: `versionCode` 90 → **91**, `SANYUANSE_VERSION` `v0.15.0-beta.1` → **`v0.15.1-beta.1`** (upstream `versionName` stays 1.11.28). Published as the latest GitHub release; the public download is the **clean** release build without JMComic3 / Pixiv Viewer web bundles, signed with the same release key as v0.9–v0.15.0.
+
+**JM / Pixiv / Bika chapter reading**
+
+- JM series: parse `series` into the shared chapter list, show `N 话 · 共 M 页`, fetch pages by chapter id, keep per-chapter progress, and use the same continue-reading, download-current-chapter, auto-next and skip-read flows as Bika. Series downloads are keyed by the series id and carry the chapter metadata.
+- Pixiv manga series: fetch the complete `illust_series` list in chronological order, show the series title / chapter count and let users select chapters with independent progress and next-chapter navigation. If the series lookup fails, the current chapter stays readable and a retry action is shown instead of silently treating the work as a single chapter.
+- Bika: the chapter list is mapped to the shared chapter UI. If the chapter endpoint fails, the detail falls back to order-only chapters derived from the work's episode count instead of showing “暂无可读章节” for a work that has episodes.
+- Opening a series detail no longer erases the last-read chapter; home “继续阅读” shows the chapter title and saved page. JM/Pixiv/Bika now use the same chapter list, selection and per-chapter progress model.
+
+**Covers, image hosts and retries**
+
+- JM covers are rebuilt from the API host that just returned the album response instead of trusting a host-specific URL cached in history; the fresh cover is written back to history and reused when opening chapters.
+- JM page and download images use a shared mirror table (`JmImageHosts`) and retry across mirrors with the same path and query. Search / recommendation covers fall back to the working API host; home continue-reading, recommendations, history, favourites, the downloads list and search cards use a cover fallback host.
+- Network detection no longer requires Android's `VALIDATED` capability for retry and messaging paths; partial-connectivity networks are treated as online, so reader page reload and host switching are attempted instead of being blocked as “offline”.
+- Added tests for image host ordering/fallback and Bika chapter fallback.
+
+**Verification**
+
+- Full JVM suite: app **290/290** + `core:network` **61/61** = **351/351**, zero failures.
+- Emulator: JM `1028670` (45 chapters / 514 pages) reads chapters 2/3 with the correct page counts, resumes at the saved chapter/page, and supports auto-next and skip-read; chapter 5 download completes 15 pages. Pixiv series `340649` (35 chapters / 200 pages) and single work `154105794` (36 pages), plus a Bika 11-chapter work, still list and read correctly. Detail/home covers verified; image mirror and cover fallback paths are unit-tested and probed against real mirrors.
+
 ## v0.15.0-beta.1 — 2027-01-02 (reader, routing, search/home/download polish)
 
 **Release status**

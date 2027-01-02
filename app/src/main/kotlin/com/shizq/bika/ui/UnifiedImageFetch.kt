@@ -12,9 +12,10 @@ private const val UNIFIED_IMAGE_UA =
 private const val UNIFIED_IMAGE_ACCEPT = "image/avif,image/webp,image/apng,image/*,*/*;q=0.8"
 
 /**
- * Shared image fetch path for online readers and unified downloads. For Bika
- * image hosts it uses the same domain table and last-known-good memory as
- * Bika's Coil fallback; other sources keep their original URL only.
+ * Shared image fetch path for online readers and unified downloads. Bika uses
+ * the same domain table and last-known-good memory as its Coil fallback; JM
+ * uses the mirror table from its image-shunt setting. Other sources keep
+ * their original URL only.
  */
 internal object UnifiedImageFetch {
     fun fetch(url: String, referer: String = ""): ByteArray {
@@ -27,12 +28,14 @@ internal object UnifiedImageFetch {
                 val bytes = fetchOnce(candidate, referer)
                 val elapsed = ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(1L)
                 BikaImageHosts.remember(candidate.host, elapsed)
+                JmImageHosts.remember(candidate.host)
                 return bytes
             } catch (e: PermanentImageException) {
                 throw IOException(e.message ?: "图片请求失败", e)
             } catch (e: IOException) {
                 lastError = e
                 BikaImageHosts.forget(candidate.host)
+                JmImageHosts.forget(candidate.host)
             }
         }
         throw lastError ?: IOException("图片下载失败")
@@ -40,14 +43,16 @@ internal object UnifiedImageFetch {
 
     private fun candidatesFor(url: HttpUrl): List<HttpUrl> {
         val host = url.host
-        if (host !in BikaImageHosts.managedHosts) return listOf(url)
-        val orderedHosts = buildList {
-            val best = BikaImageHosts.bestHost()
-            if (!best.isNullOrBlank() && best != host) add(best)
-            add(host)
-            addAll(BikaImageHosts.orderedManagedHosts())
-        }.distinct()
-        return orderedHosts.map { hostName -> url.newBuilder().host(hostName).build() }
+        if (host in BikaImageHosts.managedHosts) {
+            val orderedHosts = buildList {
+                val best = BikaImageHosts.bestHost()
+                if (!best.isNullOrBlank() && best != host) add(best)
+                add(host)
+                addAll(BikaImageHosts.orderedManagedHosts())
+            }.distinct()
+            return orderedHosts.map { hostName -> url.newBuilder().host(hostName).build() }
+        }
+        return JmImageHosts.candidatesFor(url)
     }
 
     private fun fetchOnce(url: HttpUrl, referer: String): ByteArray {

@@ -18,8 +18,11 @@ object UnifiedConnectivity {
             ?: return false
         val network = connectivity.activeNetwork ?: return false
         val capabilities = connectivity.getNetworkCapabilities(network) ?: return false
-        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        // NET_CAPABILITY_VALIDATED is based on Android's own validation
+        // probe. A partial-connectivity network can still reach the app's
+        // hosts; treating that as offline hides the real error and skips
+        // the reader's host-switch/retry path.
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 }
 
